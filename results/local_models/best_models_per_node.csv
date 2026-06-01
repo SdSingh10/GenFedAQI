@@ -1,0 +1,5 @@
+node,model,RMSE_avg,MAE_avg,R2
+node1_june,LSTM,28.7954,17.5739,-0.0156
+node2_july,GRU,24.0808,16.6738,0.6487
+node3_aug,Transformer,17.2399,12.4475,0.7462
+node4_sept,Transformer,59.3764,41.3468,0.042

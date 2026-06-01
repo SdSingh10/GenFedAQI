@@ -1,0 +1,10 @@
+AES-256 Weight Encryption Report
+=============================================
+  algorithm                : XOR-demo
+  key_derivation           : PBKDF2-SHA256 (100,000 iterations)
+  iv_size_bytes            : 16
+  hmac                     : HMAC-SHA256
+  plaintext_bytes          : 851007
+  encrypted_bytes          : 851080
+  overhead_pct             : 0.01
+  crypto_lib               : stdlib-fallback

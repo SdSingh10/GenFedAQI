@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AQI Monitor — NIT Jalandhar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+/* ── Reset & tokens ───────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #f0f2f5;
+  --surface:   #ffffff;
+  --surface2:  #f7f8fa;
+  --border:    #e4e7ec;
+  --text:      #111827;
+  --muted:     #6b7280;
+  --accent:    #2563eb;
+  --good:      #059669;
+  --moderate:  #d97706;
+  --unhealthy: #dc2626;
+  --font-head: 'Syne', sans-serif;
+  --font-body: 'Lato', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --radius:    12px;
+  --shadow:    0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 16px rgba(0,0,0,0.08);
+}
+
+body { font-family: var(--font-body); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* ── Header ───────────────────────────────────────────── */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 32px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+  box-shadow: var(--shadow);
+}
+
+.header-left { display: flex; align-items: center; gap: 14px; }
+.logo-box {
+  width: 34px; height: 34px;
+  background: var(--accent);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+  color: #fff; letter-spacing: 0.04em;
+}
+.header-title { font-family: var(--font-head); font-size: 16px; font-weight: 700; color: var(--text); }
+.header-sub   { font-size: 11px; color: var(--muted); margin-top: 1px; letter-spacing: 0.06em; }
+
+.header-right { display: flex; align-items: center; gap: 20px; }
+.status-dot {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--muted);
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.dot.loading { background: var(--moderate); }
+.dot.error   { background: var(--unhealthy); }
+#clock { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+
+/* ── Layout ───────────────────────────────────────────── */
+.page { max-width: 1280px; margin: 0 auto; padding: 28px 32px; }
+
+.grid-main { display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+
+/* ── Card base ────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 22px 24px;
+}
+.card-label {
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--muted); margin-bottom: 14px;
+}
+
+/* ── Upload strip ─────────────────────────────────────── */
+.upload-bar {
+  display: flex; align-items: center; gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 20px;
+  box-shadow: var(--shadow);
+  margin-bottom: 20px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.upload-bar:hover { border-color: var(--accent); }
+.upload-bar.loaded { border-color: var(--good); }
+.upload-icon {
+  width: 36px; height: 36px; border-radius: 8px;
+  background: #eff6ff; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.upload-icon svg { width: 18px; height: 18px; color: var(--accent); }
+.upload-bar.loaded .upload-icon { background: #ecfdf5; }
+.upload-bar.loaded .upload-icon svg { color: var(--good); }
+.upload-info strong { font-size: 13px; font-weight: 600; display: block; margin-bottom: 2px; }
+.upload-info span   { font-size: 11px; color: var(--muted); }
+.upload-btn {
+  margin-left: auto;
+  padding: 7px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  font-family: var(--font-body);
+  font-size: 12px; font-weight: 600;
+  color: var(--text); cursor: pointer;
+  transition: all 0.15s; white-space: nowrap;
+}
+.upload-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ── Hero AQI ─────────────────────────────────────────── */
+.aqi-hero { display: flex; align-items: center; gap: 28px; margin-bottom: 24px; }
+.aqi-ring-wrap { position: relative; width: 130px; height: 130px; flex-shrink: 0; }
+.aqi-ring-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.aqi-ring-label {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.aqi-big  { font-family: var(--font-mono); font-size: 34px; font-weight: 500; line-height: 1; }
+.aqi-unit { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-top: 3px; }
+
+.aqi-details {}
+.aqi-category  { font-family: var(--font-head); font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+.aqi-location  { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; margin-bottom: 16px; }
+.aqi-meta      { display: grid; grid-template-columns: repeat(4, auto); gap: 8px; }
+.meta-pill {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  text-align: center;
+  min-width: 70px;
+}
+.meta-pill .val { font-family: var(--font-mono); font-size: 15px; font-weight: 500; }
+.meta-pill .lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
+
+/* ── AQI gradient bar ─────────────────────────────────── */
+.aqi-bar-wrap { margin-top: 6px; }
+.aqi-gradient { height: 5px; border-radius: 3px; background: linear-gradient(to right, #059669, #d97706, #f97316, #dc2626, #7c3aed, #991b1b); }
+.aqi-bar-labels { display: flex; justify-content: space-between; margin-top: 4px; }
+.aqi-bar-labels span { font-family: var(--font-mono); font-size: 9px; color: var(--muted); }
+
+/* ── Sensor row ───────────────────────────────────────── */
+.sensor-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
+.sensor-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.sensor-tile:hover { border-color: var(--accent); box-shadow: var(--shadow-md); }
+.tile-val  { font-family: var(--font-mono); font-size: 20px; font-weight: 500; margin-bottom: 4px; }
+.tile-name { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.tile-bar  { height: 3px; border-radius: 2px; background: var(--border); margin-top: 10px; overflow: hidden; }
+.tile-fill { height: 100%; border-radius: 2px; transition: width 1s ease; }
+
+/* ── Chart ────────────────────────────────────────────── */
+.chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.chart-title  { font-family: var(--font-head); font-size: 14px; font-weight: 600; }
+.tab-group    { display: flex; gap: 4px; }
+.tab {
+  font-size: 11px; padding: 5px 11px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface2);
+  color: var(--muted); cursor: pointer; font-family: var(--font-body);
+  font-weight: 600; transition: all 0.15s;
+}
+.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.chart-wrap { position: relative; height: 175px; }
+
+/* ── Sidebar ──────────────────────────────────────────── */
+.sidebar { display: flex; flex-direction: column; gap: 18px; }
+
+/* ── Forecast ─────────────────────────────────────────── */
+.forecast-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.fc-step {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  transition: border-color 0.3s;
+}
+.fc-step.has-data { border-color: var(--step-color, var(--border)); background: color-mix(in srgb, var(--step-color, #2563eb) 6%, white); }
+.fc-time { font-size: 10px; color: var(--muted); font-family: var(--font-mono); margin-bottom: 6px; letter-spacing: 0.06em; }
+.fc-val  { font-family: var(--font-mono); font-size: 28px; font-weight: 500; line-height: 1; }
+.fc-cat  { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; margin-top: 4px; }
+.fc-ci   { font-size: 10px; color: var(--muted); margin-top: 5px; font-family: var(--font-mono); }
+
+.predict-btn {
+  width: 100%; padding: 11px;
+  border-radius: 10px; border: none;
+  background: var(--accent); color: #fff;
+  font-family: var(--font-head); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; letter-spacing: 0.02em;
+}
+.predict-btn:hover   { background: #1d4ed8; }
+.predict-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* ── Model badge ──────────────────────────────────────── */
+.model-badge {
+  display: flex; align-items: center; gap: 8px;
+  background: #eff6ff; border: 1px solid #bfdbfe;
+  border-radius: 8px; padding: 8px 12px; margin-top: 10px;
+}
+.model-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.model-badge-text { font-size: 11px; color: #1e40af; font-weight: 600; }
+
+/* ── Advisory ─────────────────────────────────────────── */
+.advisory {
+  border-radius: 10px; padding: 12px 14px;
+  font-size: 12px; line-height: 1.65;
+  border-left: 3px solid var(--good);
+  background: #f0fdf4;
+  color: #065f46;
+  display: none;
+}
+
+/* ── Animations ───────────────────────────────────────── */
+@keyframes fadeSlide { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+.card, .sensor-tile, .upload-bar { animation: fadeSlide 0.35s ease both; }
+.sensor-row .sensor-tile:nth-child(1){animation-delay:0.04s}
+.sensor-row .sensor-tile:nth-child(2){animation-delay:0.08s}
+.sensor-row .sensor-tile:nth-child(3){animation-delay:0.12s}
+.sensor-row .sensor-tile:nth-child(4){animation-delay:0.16s}
+.sensor-row .sensor-tile:nth-child(5){animation-delay:0.20s}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+
+@media (max-width: 1024px) {
+  .grid-main { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .page { padding: 16px; }
+  header { padding: 0 16px; }
+  .sensor-row { grid-template-columns: repeat(3, 1fr); }
+  .aqi-hero { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ─────────────────────────────────────────── -->
+<header>
+  <div class="header-left">
+    <div class="logo-box">AQI</div>
+    <div>
+      <div class="header-title">AQI Monitor</div>
+      <div class="header-sub">NIT Jalandhar · Federated LSTM · FedProx</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot">
+      <div class="dot" id="status-dot"></div>
+      <span id="status-text">Live</span>
+    </div>
+    <span id="clock"></span>
+  </div>
+</header>
+
+<!-- ── PAGE ───────────────────────────────────────────── -->
+<div class="page">
+
+  <!-- UPLOAD BAR -->
+  <div class="upload-bar" id="upload-bar" onclick="document.getElementById('csv-input').click()">
+    <div class="upload-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <div class="upload-info">
+      <strong id="upload-title">Upload Airveda CSV</strong>
+      <span id="upload-sub">Click to load your sensor data — or using built-in NIT Jalandhar sample data</span>
+    </div>
+    <button class="upload-btn" onclick="event.stopPropagation();document.getElementById('csv-input').click()">Browse file</button>
+  </div>
+  <input type="file" id="csv-input" accept=".csv" style="display:none" onchange="loadCSV(this)">
+
+  <!-- MAIN GRID -->
+  <div class="grid-main">
+
+    <!-- LEFT -->
+    <div style="display:flex;flex-direction:column;gap:18px;">
+
+      <!-- HERO -->
+      <div class="card">
+        <div class="aqi-hero">
+          <!-- Ring -->
+          <div class="aqi-ring-wrap">
+            <svg viewBox="0 0 130 130">
+              <circle cx="65" cy="65" r="54" fill="none" stroke="#e4e7ec" stroke-width="10"/>
+              <circle id="ring" cx="65" cy="65" r="54" fill="none" stroke="#059669" stroke-width="10"
+                stroke-dasharray="339.3" stroke-dashoffset="339.3" stroke-linecap="round"
+                style="transition:stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1),stroke 0.5s ease"/>
+            </svg>
+            <div class="aqi-ring-label">
+              <span class="aqi-big" id="hero-aqi" style="color:#059669">--</span>
+              <span class="aqi-unit">AQI</span>
+            </div>
+          </div>
+          <!-- Info -->
+          <div class="aqi-details" style="flex:1">
+            <div class="aqi-category" id="hero-cat">Loading…</div>
+            <div class="aqi-location">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              NIT Jalandhar, Punjab &nbsp;·&nbsp; Updated <span id="updated-time" style="color:var(--text)">--</span>
+            </div>
+            <div class="aqi-meta">
+              <div class="meta-pill"><div class="val" id="m-pm25">--</div><div class="lbl">PM2.5</div></div>
+              <div class="meta-pill"><div class="val" id="m-pm10">--</div><div class="lbl">PM10</div></div>
+              <div class="meta-pill"><div class="val" id="m-temp">--</div><div class="lbl">Temp °C</div></div>
+              <div class="meta-pill"><div class="val" id="m-hum">--</div><div class="lbl">Humidity</div></div>
+            </div>
+          </div>
+        </div>
+        <!-- AQI gradient reference -->
+        <div class="aqi-bar-wrap">
+          <div class="aqi-gradient"></div>
+          <div class="aqi-bar-labels">
+            <span>0 Good</span><span>50</span><span>100</span><span>150</span><span>200</span><span>300 Hazardous</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- SENSOR ROW -->
+      <div class="sensor-row">
+        <div class="sensor-tile">
+          <div class="tile-val" id="t-pm25">-- <span style="font-size:11px;color:var(--muted)">µg/m³</span></div>
+          <div class="tile-name">PM 2.5</div>
+          <div class="tile-bar"><div class="tile-fill" id="tb-pm25" style="background:#2563eb;width:0%"></div></div>
+        </div>
+        <div class="sensor-tile">
+          <div class="tile-val" id="t-pm10">-- <span style="font-size:11px;color:var(--muted)">µg/m³</span></div>
+          <div class="tile-name">PM 10</div>
+          <div class="tile-bar"><div class="tile-fill" id="tb-pm10" style="background:#7c3aed;width:0%"></div></div>
+        </div>
+        <div class="sensor-tile">
+          <div class="tile-val" id="t-aqi">--</div>
+          <div class="tile-name">AQI Index</div>
+          <div class="tile-bar"><div class="tile-fill" id="tb-aqi" style="background:#059669;width:0%"></div></div>
+        </div>
+        <div class="sensor-tile">
+          <div class="tile-val" id="t-temp">-- <span style="font-size:11px;color:var(--muted)">°C</span></div>
+          <div class="tile-name">Temperature</div>
+          <div class="tile-bar"><div class="tile-fill" id="tb-temp" style="background:#d97706;width:0%"></div></div>
+        </div>
+        <div class="sensor-tile">
+          <div class="tile-val" id="t-hum">-- <span style="font-size:11px;color:var(--muted)">%</span></div>
+          <div class="tile-name">Humidity</div>
+          <div class="tile-bar"><div class="tile-fill" id="tb-hum" style="background:#0891b2;width:0%"></div></div>
+        </div>
+      </div>
+
+      <!-- CHART -->
+      <div class="card">
+        <div class="chart-header">
+          <div class="chart-title">24-hour Trend</div>
+          <div class="tab-group">
+            <button class="tab active" onclick="switchTab('aqi',this)">AQI</button>
+            <button class="tab" onclick="switchTab('pm25',this)">PM2.5</button>
+            <button class="tab" onclick="switchTab('pm10',this)">PM10</button>
+            <button class="tab" onclick="switchTab('temp',this)">Temp</button>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="chart"></canvas></div>
+      </div>
+
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+
+      <!-- FORECAST CARD -->
+      <div class="card">
+        <div class="card-label">AQI Forecast — Next 2 Hours</div>
+        <div class="forecast-steps" id="fc-grid">
+          <div class="fc-step"><div class="fc-time">+ 30 MIN</div><div class="fc-val" style="color:var(--muted)">—</div><div class="fc-cat" style="color:var(--muted)">—</div></div>
+          <div class="fc-step"><div class="fc-time">+ 60 MIN</div><div class="fc-val" style="color:var(--muted)">—</div><div class="fc-cat" style="color:var(--muted)">—</div></div>
+          <div class="fc-step"><div class="fc-time">+ 90 MIN</div><div class="fc-val" style="color:var(--muted)">—</div><div class="fc-cat" style="color:var(--muted)">—</div></div>
+          <div class="fc-step"><div class="fc-time">+120 MIN</div><div class="fc-val" style="color:var(--muted)">—</div><div class="fc-cat" style="color:var(--muted)">—</div></div>
+        </div>
+        <button class="predict-btn" id="predict-btn" onclick="predict()">Predict Next 2 Hours</button>
+        <div class="model-badge">
+          <div class="model-badge-dot"></div>
+          <span class="model-badge-text">FedProx LSTM · Trained on NIT Jalandhar IoT data</span>
+        </div>
+      </div>
+
+      <!-- HEALTH ADVISORY -->
+      <div class="advisory" id="advisory"></div>
+
+      <!-- DATA INFO -->
+      <div class="card" style="padding:18px 20px;">
+        <div class="card-label" style="margin-bottom:10px">Dataset Info</div>
+        <div id="data-stats" style="display:grid;gap:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid var(--border)">
+            <span style="color:var(--muted)">Source</span>
+            <span style="font-weight:600">Airveda IoT Sensor</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid var(--border)">
+            <span style="color:var(--muted)">Location</span>
+            <span style="font-weight:600">NIT Jalandhar, Punjab</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid var(--border)">
+            <span style="color:var(--muted)">Interval</span>
+            <span style="font-weight:600">30 minutes</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid var(--border)">
+            <span style="color:var(--muted)">Readings loaded</span>
+            <span style="font-weight:600" id="stat-rows">—</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;padding:6px 0">
+            <span style="color:var(--muted)">Date range</span>
+            <span style="font-weight:600;font-size:11px" id="stat-range">—</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════
+const SAMPLE = (() => {
+  // Realistic NIT Jalandhar Sept-style AQI pattern
+  const aqi  = [42,38,35,32,30,28,32,38,45,52,58,65,70,68,62,55,
+                 48,52,58,65,72,80,85,88,90,86,80,74,68,62,55,48,
+                 44,40,37,34,38,42,50,60,68,75,82,88,92,95,90,85];
+  const now  = Date.now();
+  return aqi.map((a, i) => {
+    const ts  = new Date(now - (47 - i) * 30 * 60 * 1000);
+    const h   = ts.getHours();
+    const sw  = Math.sin((h - 6) / 24 * 2 * Math.PI);
+    return {
+      timestamp : ts.toISOString(),
+      aqi       : a,
+      pm25      : Math.round(a * 0.55 + Math.random() * 3),
+      pm10      : Math.round(a * 1.8  + Math.random() * 5),
+      temp      : +(28 + sw * 5 + (Math.random() - 0.5)).toFixed(1),
+      hum       : Math.round(55 - sw * 8 + (Math.random() - 0.5) * 3),
+    };
+  });
+})();
+
+let readings = [...SAMPLE];
+let chartKey = 'aqi';
+let chartInst;
+
+// ═══════════════════════════════════════════════
+// AQI HELPERS
+// ═══════════════════════════════════════════════
+function aqiColor(v) {
+  if (v <=  50) return '#059669';
+  if (v <= 100) return '#d97706';
+  if (v <= 150) return '#f97316';
+  if (v <= 200) return '#dc2626';
+  if (v <= 300) return '#7c3aed';
+  return '#991b1b';
+}
+function aqiCat(v) {
+  if (v <=  50) return 'Good';
+  if (v <= 100) return 'Moderate';
+  if (v <= 150) return 'Unhealthy for Sensitive Groups';
+  if (v <= 200) return 'Unhealthy';
+  if (v <= 300) return 'Very Unhealthy';
+  return 'Hazardous';
+}
+function advisory(v) {
+  if (v <=  50) return 'Good air quality. No precautions needed — a great time for outdoor activities on campus.';
+  if (v <= 100) return 'Acceptable air quality. Unusually sensitive individuals may experience mild discomfort. General public is unaffected.';
+  if (v <= 150) return 'Sensitive groups (asthma, elderly) should limit prolonged outdoor activity. Students may want to keep windows closed.';
+  if (v <= 200) return 'Everyone may experience health effects. Limit outdoor time. Wear N95 mask if going outside. Keep hostel windows closed.';
+  if (v <= 300) return 'Health alert — avoid all outdoor activity. Stubble burning may be contributing. Use air purifiers indoors if available.';
+  return 'Hazardous — emergency conditions. Stay indoors. Seek medical help if experiencing breathing difficulty.';
+}
+
+// ═══════════════════════════════════════════════
+// CSV LOADER
+// ═══════════════════════════════════════════════
+function loadCSV(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const lines  = e.target.result.split('\n').filter(l => l.trim());
+    const parsed = [];
+    for (let i = 1; i < lines.length; i++) {
+      const c = lines[i].split(',');
+      if (c.length < 4) continue;
+      // Handle DD-MM-YYYY HH:MM format
+      const raw = c[0].trim();
+      const isoTs = raw.replace(/(\d{2})-(\d{2})-(\d{4}) (\d{2}:\d{2})/, '$3-$2-$1T$4');
+      const ts  = new Date(isoTs);
+      const aqi = parseFloat(c[3]) || 0;
+      if (isNaN(ts.getTime()) || aqi <= 0) continue;
+      parsed.push({
+        timestamp: ts.toISOString(),
+        pm25: parseFloat(c[1]) || 0,
+        pm10: parseFloat(c[2]) || 0,
+        aqi,
+        temp: parseFloat(c[4]) || 30,
+        hum:  parseFloat(c[5]) || 50,
+      });
+    }
+    if (parsed.length < 10) {
+      alert('Could not parse CSV. Make sure it is an Airveda export file.'); return;
+    }
+    readings = parsed.slice(-96);  // last 2 days max
+    const bar = document.getElementById('upload-bar');
+    bar.classList.add('loaded');
+    document.getElementById('upload-title').textContent = file.name;
+    document.getElementById('upload-sub').textContent   = `${parsed.length} readings loaded successfully`;
+    updateAll();
+  };
+  reader.readAsText(file);
+}
+
+// ═══════════════════════════════════════════════
+// UI UPDATE
+// ═══════════════════════════════════════════════
+function updateAll() {
+  const last = readings[readings.length - 1];
+  const {aqi, pm25, pm10, temp, hum, timestamp} = last;
+  const col = aqiColor(aqi);
+  const cat = aqiCat(aqi);
+
+  // Ring
+  const r = 54, circ = 2 * Math.PI * r;
+  const pct = Math.min(aqi / 300, 1);
+  document.getElementById('ring').style.strokeDashoffset = circ * (1 - pct);
+  document.getElementById('ring').style.stroke = col;
+  document.getElementById('hero-aqi').textContent = aqi;
+  document.getElementById('hero-aqi').style.color  = col;
+  document.getElementById('hero-cat').textContent  = cat;
+  document.getElementById('hero-cat').style.color  = col;
+
+  // Meta pills
+  document.getElementById('m-pm25').textContent = pm25;
+  document.getElementById('m-pm10').textContent = pm10;
+  document.getElementById('m-temp').textContent = temp + '°';
+  document.getElementById('m-hum').textContent  = hum + '%';
+
+  const ts = new Date(timestamp);
+  document.getElementById('updated-time').textContent = ts.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+
+  // Tiles
+  setTile('pm25', pm25, pm25, 150, '#2563eb');
+  setTile('pm10', pm10, pm10, 300, '#7c3aed');
+  setTile('aqi',  aqi,  aqi, 300, col);
+  setTile('temp', temp + '°', temp, 50, '#d97706');
+  setTile('hum',  hum + '%', hum, 100, '#0891b2');
+  document.getElementById('tb-aqi').style.background = col;
+
+  // Advisory
+  const adv = document.getElementById('advisory');
+  adv.style.display  = 'block';
+  adv.textContent    = advisory(aqi);
+  const a_col = col;
+  adv.style.borderLeftColor = a_col;
+  adv.style.background = `color-mix(in srgb, ${a_col} 8%, white)`;
+  adv.style.color = aqi > 150 ? '#7f1d1d' : aqi > 100 ? '#78350f' : '#065f46';
+
+  // Stats
+  const first = readings[0], lastR = readings[readings.length-1];
+  document.getElementById('stat-rows').textContent  = readings.length;
+  document.getElementById('stat-range').textContent =
+    new Date(first.timestamp).toLocaleDateString() + ' – ' + new Date(lastR.timestamp).toLocaleDateString();
+
+  updateChart(chartKey);
+}
+
+function setTile(key, display, val, max, color) {
+  const el = document.getElementById('t-' + key);
+  el.childNodes[0].textContent = display;
+  const bar = document.getElementById('tb-' + key);
+  bar.style.width = Math.min(val / max * 100, 100) + '%';
+  bar.style.background = color;
+}
+
+// ═══════════════════════════════════════════════
+// CHART
+// ═══════════════════════════════════════════════
+function buildChart() {
+  const ctx = document.getElementById('chart').getContext('2d');
+  chartInst = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [{
+      data: [], borderColor: '#2563eb',
+      backgroundColor: 'rgba(37,99,235,0.06)',
+      borderWidth: 1.8, fill: true,
+      tension: 0.4, pointRadius: 0, pointHoverRadius: 4,
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      animation: { duration: 300 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1f2937', titleColor: '#9ca3af',
+          bodyColor: '#f3f4f6', borderColor: '#374151', borderWidth: 1,
+          padding: 10, cornerRadius: 8,
+        }
+      },
+      scales: {
+        x: { grid: { color: '#f3f4f6' }, ticks: { color: '#9ca3af', font:{size:10}, maxTicksLimit:8 } },
+        y: { grid: { color: '#f3f4f6' }, ticks: { color: '#9ca3af', font:{size:10} }, beginAtZero: false },
+      }
+    }
+  });
+  updateChart('aqi');
+}
+
+const TAB_COLORS = { aqi:'#059669', pm25:'#2563eb', pm10:'#7c3aed', temp:'#d97706' };
+
+function updateChart(key) {
+  chartKey = key;
+  const show = readings.slice(-48);
+  const labels = show.map(d => new Date(d.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+  const vals   = show.map(d => d[key]);
+  const col    = key === 'aqi' ? aqiColor(vals[vals.length-1]) : (TAB_COLORS[key] || '#2563eb');
+  chartInst.data.labels = labels;
+  chartInst.data.datasets[0].data = vals;
+  chartInst.data.datasets[0].borderColor = col;
+  chartInst.data.datasets[0].backgroundColor = col + '10';
+  chartInst.update();
+}
+
+function switchTab(key, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  updateChart(key);
+}
+
+// ═══════════════════════════════════════════════
+// PREDICT — calls Flask backend
+// ═══════════════════════════════════════════════
+async function predict() {
+  const btn = document.getElementById('predict-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Running FedProx LSTM…';
+
+  try {
+    const res = await fetch('/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ readings })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Server error');
+    }
+
+    const data = await res.json();
+    renderForecast(data.forecasts);
+
+  } catch (e) {
+    // Friendly error
+    document.getElementById('fc-grid').innerHTML = `
+      <div style="grid-column:1/-1;padding:16px;text-align:center;font-size:12px;color:var(--muted)">
+        <div style="font-weight:600;color:#dc2626;margin-bottom:4px">Could not reach Flask server</div>
+        <div>Make sure <code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:11px">python dashboard/app.py</code> is running</div>
+      </div>`;
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'Predict Next 2 Hours';
+}
+
+function renderForecast(forecasts) {
+  const grid = document.getElementById('fc-grid');
+  grid.innerHTML = forecasts.map(f => {
+    const col = aqiColor(f.aqi);
+    return `
+    <div class="fc-step has-data" style="--step-color:${col}">
+      <div class="fc-time">+ ${f.minutes} MIN</div>
+      <div class="fc-val" style="color:${col}">${f.aqi}</div>
+      <div class="fc-cat" style="color:${col}">${f.category.split(' ')[0]}</div>
+      <div class="fc-ci">[${f.ci_low} – ${f.ci_high}]</div>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════
+// CLOCK
+// ═══════════════════════════════════════════════
+function tick() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+}
+setInterval(tick, 1000);
+tick();
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+buildChart();
+updateAll();
+</script>
+</body>
+</html>
